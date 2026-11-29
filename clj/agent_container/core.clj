@@ -5,6 +5,7 @@
    [babashka.fs :as fs]
    [babashka.process :as process]
    [clojure.edn :as edn]
+   [clojure.set :as set]
    [clojure.string :as string]
    [clojure.test :refer [deftest is]])
   (:import
@@ -77,6 +78,8 @@
   configuration.json file names to select which files to copy into the
   container from ~/.config/agent-container/
 
+  :do-not-restrict-network?
+
   an example:
   \"{:volumes [\\\"./resources\\\" \"/resources\"]}\""
   [& [arguments-edn]]
@@ -91,6 +94,16 @@
         resources-dir (str (System/getenv "SOURCE_DIRECTORY") "/resources")
         container-did-not-exist? (empty? (:out (process/shell {:out :string :exit? true}
                                                               (format "docker ps -a --filter name=^%s$ --format '{{.Names}}'" container-name))))]
+
+
+    (let [unknown-arguments (set/difference (set (keys arguments))
+                                            #{:volumes
+                                              :container-name
+                                              :mount-local-maven-repository?
+                                              :configuration-file-name-prefix
+                                              :do-not-restrict-network?})]
+      (assert (empty? unknown-arguments)
+              (str "unknown arguments " unknown-arguments)))
 
     (if container-did-not-exist?
       (do (println "creating container" container-name)
@@ -169,9 +182,10 @@
       (println "executing add-host-maven-repository-to-leiningen")
       (process/shell (format "docker exec %s bash /root/bin/add-host-maven-repository-to-leiningen" container-name)))
 
-    (apply network/restrict-network
-           (or (:allowed-hosts configuration)
-               ["host.docker.internal:8888"]))
+    (when (not (:do-not-restrict-network? arguments))
+      (apply network/restrict-network
+             (or (:allowed-hosts configuration)
+                 ["host.docker.internal:8888"])))
 
     (process/shell {:continue true}
                    (format "docker exec -it --detach-keys=ctrl-z,z %s bash" container-name))
