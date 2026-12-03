@@ -19,6 +19,12 @@
 
 # Formatting clojure code
 
+- After you have made changes to clojure code, always run
+  `clj-paren-repair <file-name>`, which fixes the indentation. Later,
+  if you make mistakes on the parens, clj-paren-repair can fix those
+  based on the indendation. If the indendation drifts, the paren
+  repairing does not wok.
+
 - If the clojure compiler reports "Unmatched delimiter",
   "unexpected delimiter" or "EOF while reading", run
   `clj-paren-repair <file-name>` via bash instead of counting parens
