@@ -621,6 +621,33 @@ function refreshAssistantRows(rows: AssistantRow[]): void {
 	}
 }
 
+/**
+ * Redraw the thinking blocks of rows that a transcript rebuild just created.
+ * The interactive mode builds rebuilt rows with pi's own hideThinkingBlock
+ * setting, so without this pass the summary leaves every hidden thinking run
+ * in place as a blank line.
+ */
+function reapplyThinkingVisibilitySoon(context: ExtensionContext, state: VisibilityState): void {
+	if (!state.hidden || context.mode !== "tui") {
+		return;
+	}
+	setTimeout(() => {
+		try {
+			if (!state.hidden) {
+				return;
+			}
+			const tui = state.tui ?? captureTui(context);
+			if (tui === undefined) {
+				return;
+			}
+			state.tui = tui;
+			refreshAssistantRows(applyThinkingVisibilityToRows(tui, state));
+		} catch {
+			// The session may have been replaced before the timeout ran.
+		}
+	}, 0);
+}
+
 export default function (pi: ExtensionAPI) {
 	const state = getVisibilityState();
 
@@ -756,21 +783,7 @@ export default function (pi: ExtensionAPI) {
 			resetMessageTracking(state);
 			if (state.hidden && context.mode === "tui") {
 				// Let the interactive mode create its streaming component first.
-				setTimeout(() => {
-					try {
-						if (!state.hidden) {
-							return;
-						}
-						const tui = state.tui ?? captureTui(context);
-						if (tui === undefined) {
-							return;
-						}
-						state.tui = tui;
-						refreshAssistantRows(applyThinkingVisibilityToRows(tui, state));
-					} catch {
-						// The session may have been replaced before the timeout ran.
-					}
-				}, 0);
+				reapplyThinkingVisibilitySoon(context, state);
 			}
 		}
 	});
@@ -820,6 +833,7 @@ export default function (pi: ExtensionAPI) {
 			// The new interactive mode starts with its default hidden-thinking label.
 			state.thinkingLabelCleared = false;
 			applyThinkingBlockVisibility(state, context);
+			reapplyThinkingVisibilitySoon(context, state);
 		}
 	});
 
@@ -827,9 +841,11 @@ export default function (pi: ExtensionAPI) {
 		state.sessionManager = context.sessionManager;
 		state.currentBurst = undefined;
 		rebuildBurstIndex(state);
+		reapplyThinkingVisibilitySoon(context, state);
 	});
 
-	pi.on("session_compact", () => {
+	pi.on("session_compact", (_event, context) => {
 		rebuildBurstIndex(state);
+		reapplyThinkingVisibilitySoon(context, state);
 	});
 }
