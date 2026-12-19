@@ -42,7 +42,7 @@
 
 (defn api-key-environment-value-flag [api-key-name]
   (str "-e " (-> api-key-name
-                 (string/upper-case )
+                 (string/upper-case)
                  (string/replace "-" "_"))
        "=\"" (string/trim (get-password api-key-name)) "\""))
 
@@ -80,6 +80,8 @@
 
   :do-not-restrict-network?
 
+  :do-not-allow-network-access?
+
   an example:
   \"{:volumes [\\\"./resources\\\" \"/resources\"]}\""
   [& [arguments-edn]]
@@ -95,13 +97,13 @@
         container-did-not-exist? (empty? (:out (process/shell {:out :string :exit? true}
                                                               (format "docker ps -a --filter name=^%s$ --format '{{.Names}}'" container-name))))]
 
-
     (let [unknown-arguments (set/difference (set (keys arguments))
                                             #{:volumes
                                               :container-name
                                               :mount-local-maven-repository?
                                               :configuration-file-name-prefix
-                                              :do-not-restrict-network?})]
+                                              :do-not-restrict-network?
+                                              :do-not-allow-network-access?})]
       (assert (empty? unknown-arguments)
               (str "unknown arguments " unknown-arguments)))
 
@@ -144,6 +146,7 @@
         (println "The container must be removed before mounting volumes.")
         (System/exit 1)))
 
+    (println "starting " container-name)
     (process/shell (format "docker start %s" container-name))
     (process/shell (format "docker cp \"%s/AGENTS.md\" \"%s:/root/.pi/agent/\"" resources-dir container-name))
     (process/shell (format "docker cp \"%s/bin\" \"%s:/root/\"" resources-dir container-name))
@@ -182,10 +185,21 @@
       (println "executing add-host-maven-repository-to-leiningen")
       (process/shell (format "docker exec %s bash /root/bin/add-host-maven-repository-to-leiningen" container-name)))
 
-    (when (not (:do-not-restrict-network? arguments))
+    (if (:do-not-restrict-network? arguments)
+      (println "NETWORK IS UNRESTRICTED")
       (apply network/restrict-network
-             (or (:allowed-hosts configuration)
-                 ["host.docker.internal:8888"])))
+             container-name
+             (cond (:do-not-allow-network-access? arguments)
+                   (do (println "no network access is allowed.")
+                       ["host.docker.internal:8888"])
+
+                   (:allowed-hosts configuration)
+                   (do (println "allowing only" (count (:allowed-hosts configuration)) "hosts listed in the configuration.")
+                       (:allowed-hosts configuration))
+
+                   :else
+                   (do (println "no allowed hosted are listed in the configuration")
+                       ["host.docker.internal:8888"]))))
 
     (process/shell {:continue true}
                    (format "docker exec -it --detach-keys=ctrl-z,z %s bash" container-name))
@@ -308,7 +322,7 @@
                (println "------------------------")
                (println (->> commands
                              (map (fn [command-var]
-                                    (str "## "(command-name command-var)
+                                    (str "## " (command-name command-var)
                                          ": "
                                          (:arglists (meta command-var))
                                          (when-let [doc (:doc (meta command-var))]

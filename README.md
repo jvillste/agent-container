@@ -100,12 +100,12 @@ from resources/extensions.
 
   Start bash shell in the running container.
 
-## restrict-network: ([& allowed-addresses])
+## restrict-network: ([container-name & allowed-addresses])
 
-  Creates firewall rules to the running containers network namespace
-  that only allow connections to the given domain port pairs. for
-  example to allow access to the local omlx server, include
-  host.docker.internal:8888.
+  Creates firewall rules to the running container's network namespace
+  given as container-name that only allow connections to the given
+  domain port pairs. for example to allow access to the local omlx
+  server, include host.docker.internal:8888.
 
   The domain IP:s are resolved on the host and the traffic is
   restricted on the IP level. The IPs are added to /etc/hosts in the
